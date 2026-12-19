@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    AndroidManifest.xml for PhairPlay.
+
+    Permission philosophy: request ONLY what is strictly necessary.
+    See docs/spec/REQUIREMENTS.md §2.3 for the full permission rationale.
+
+    INTERNET                    — required for local TCP/UDP socket operations (AirPlay is LAN-only)
+    CHANGE_WIFI_MULTICAST_STATE — required to join mDNS multicast groups
+    ACCESS_WIFI_STATE           — required to read the device's IP address and MAC address
+    ACCESS_NETWORK_STATE        — required to detect network changes (reconnect logic)
+    FOREGROUND_SERVICE          — required for persistent background receiver service (Android 9+)
+    FOREGROUND_SERVICE_CONNECTED_DEVICE — required for connectedDevice foreground service type (Android 14+)
+    CHANGE_WIFI_STATE           — required by WifiP2pManager for Miracast Wi-Fi Direct
+    ACCESS_FINE_LOCATION        — required by Wi-Fi P2P / Miracast discovery on Android 10+
+    RECEIVE_BOOT_COMPLETED      — required for "start on boot" feature
+
+    Explicitly NOT requested:
+    - RECORD_AUDIO      (we receive audio, we do not record it)
+    - READ/WRITE storage (we don't persist stream data)
+    - CAMERA            (not needed)
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Network permissions — local LAN only, no internet required -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!--
+        REQUEST_INSTALL_PACKAGES — lets the "Check for updates" row hand a downloaded APK to the
+        system installer. It does NOT install anything: the user still confirms on Android's own
+        installer screen. A Fire TV has no usable browser, so linking out to a release page would be
+        a dead end.
+    -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Grants the background-activity-launch exemption so PhairPlayService can open
+         MainActivity directly when a sender connects. Without this, Android 10+ blocks the
+         start and auto-open silently degrades to a heads-up notification. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!--
+         Package visibility (Android 11+). Without this, queryIntentActivities returns an EMPTY list
+         and getLeanbackLaunchIntentForPackage returns null, so the HomeKit app-shortcut picker would
+         show nothing and the shortcuts would never launch. Scoped to launchable activities only —
+         we ask which apps the user can open, not what is installed.
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Keeps the CPU awake for the length of a session. Fire TV suspends the SoC when nothing is
+         drawing, which stalls the mirror decoder and glitches audio mid-stream. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- Foreground service — keeps receiver alive when app is in background -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+
+    <!-- Miracast (Wi-Fi Direct / Wi-Fi P2P) -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
+
+    <!-- Start on boot -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Foreground service notification (Android 13+ requires runtime grant) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!--
+        Routing a sender's AirPlay volume slider to the real output level (Bluetooth speaker,
+        soundbar) via AudioManager.setStreamVolume. Without this, Fire OS drops the change
+        silently — setStreamVolume returns normally and the volume index appears to move, but
+        nothing downstream hears it. Install-time permission, no runtime prompt.
+    -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
+    <!--
+        Declare this app as a TV app (leanback).
+        Required for the app to appear in the TV launcher.
+        uses-feature android.hardware.touchscreen is set to NOT required
+        because TV remotes are used, not touch screens.
+    -->
+    <uses-feature
+        android:name="android.hardware.touchscreen"
+        android:required="false" />
+    <!--
+        Leanback is declared but NOT required. Marking it required makes every non-TV device —
+        phones and tablets included — ineligible: the app is filtered out of their launchers even
+        after a successful adb install. The app itself only needs a screen and a network, so the
+        TV launcher still picks it up via LEANBACK_LAUNCHER below while tablets can run it too.
+    -->
+    <uses-feature
+        android:name="android.software.leanback"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.wifi"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.location.gps"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.location.network"
+        android:required="false" />
+
+    <application
+        android:name=".PhairPlayApp"
+        android:allowBackup="false"
+        android:banner="@drawable/app_banner"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:theme="@style/Theme.PhairPlay"
+        android:supportsRtl="true"
+        android:networkSecurityConfig="@xml/network_security_config">
+
+        <!--
+            MainActivity is the single entry point for the app.
+            It hosts both the WaitingScreen and StreamingScreen,
+            and starts/stops the AirPlayReceiver.
+
+            - launchMode="singleTop": prevents duplicate instances when
+              the user launches the app again while it's running
+            - screenOrientation="landscape": TV apps are always landscape
+            - configChanges: handle orientation/screen size changes ourselves
+              to avoid destroying the RTSP session on a config change
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:supportsPictureInPicture="true"
+            android:theme="@style/Theme.PhairPlay.Fullscreen">
+
+            <!-- Makes the app launchable from the TV home screen -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                <!-- The icon on phones/tablets. TV launchers ignore this and use LEANBACK_LAUNCHER. -->
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            PhairPlayService — persistent foreground service that manages
+            AirPlay, Miracast, and Cast receivers.
+
+            - foregroundServiceType="connectedDevice": required for Android 14+
+              when a foreground service manages a connected device (BT/Wi-Fi/P2P)
+            - exported="false": only started from within this app via ServiceController
+            - START_STICKY: service restarts automatically if killed by the system
+        -->
+        <service
+            android:name=".service.PhairPlayService"
+            android:foregroundServiceType="connectedDevice"
+            android:exported="false"
+            android:stopWithTask="false" />
+
+        <!--
+            BootReceiver — listens for BOOT_COMPLETED and starts PhairPlayService
+            if the "Start on boot" setting is enabled.
+            exported="false" because it is only triggered by the system broadcast.
+        -->
+        <receiver
+            android:name=".service.BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!--
+          Optional, and never activated automatically. HomeKit's "off" uses lockNow() to blank the
+          display, which needs an active device-admin component; the policy file requests force-lock
+          only. If the user declines, HomeKit "off" just ends the session.
+        -->
+        <!-- Accessibility and device-admin remote-control components intentionally removed. -->
+
+        <!-- Serves the downloaded update APK to the system installer. Cache dir only. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
+    </application>
+
+</manifest>

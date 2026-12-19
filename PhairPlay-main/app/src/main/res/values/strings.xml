@@ -1,0 +1,316 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    strings.xml — English (base locale)
+
+    ALL user-visible strings MUST be defined here (i18n RULE: never hardcode strings in Kotlin/XML).
+    To add a new language, create res/values-XX/strings.xml with the same keys.
+    Keys that are identical across all languages can be omitted in the locale-specific file.
+-->
+<resources>
+
+    <!-- ── App-wide ────────────────────────────────────────────── -->
+    <string name="app_name">PhairPlay</string>
+
+    <!-- ── Navigation ──────────────────────────────────────────── -->
+    <string name="nav_home">Home</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- ── HomeFragment ────────────────────────────────────────── -->
+    <string name="home_title">Ready for connections</string>
+    <!-- %1$s = device name shown in sender pickers -->
+    <string name="home_device_visible_as">Visible as: %1$s</string>
+
+    <!-- ── Protocol names ──────────────────────────────────────── -->
+    <string name="protocol_airplay">AirPlay</string>
+    <string name="protocol_miracast">Miracast</string>
+    <string name="protocol_cast">Cast</string>
+    <string name="protocol_dlna">DLNA</string>
+
+    <!-- ── Protocol states (shown in status cards) ─────────────── -->
+    <string name="protocol_state_disabled">Disabled</string>
+    <string name="protocol_state_advertising">Advertising</string>
+    <string name="protocol_state_connected">Connected</string>
+    <string name="protocol_state_error">Error</string>
+
+    <!-- ── Protocol card detail lines ──────────────────────────── -->
+    <string name="protocol_detail_disabled">Enable in Settings</string>
+    <string name="protocol_detail_waiting">Waiting for sender…</string>
+    <!-- %1$s = sender display name -->
+    <string name="protocol_detail_connected">Streaming from %1$s</string>
+    <!-- Same card, before the sender's name is known (during pairing). -->
+    <string name="protocol_detail_connected_unknown">Streaming</string>
+    <string name="protocol_detail_error">Check Wi-Fi settings</string>
+
+    <!-- ── Service states (header badge) ───────────────────────── -->
+    <string name="service_state_running">Running</string>
+    <string name="service_state_stopped">Stopped</string>
+    <string name="service_state_restarting">Restarting…</string>
+    <string name="service_state_error">Error</string>
+
+    <!-- ── Section headers ─────────────────────────────────────── -->
+    <string name="section_protocols">Protocols</string>
+    <string name="section_controls">Service Control</string>
+
+    <!-- ── Control buttons ─────────────────────────────────────── -->
+    <string name="action_start">Start</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_restart">Restart</string>
+
+    <!-- ── Notification ────────────────────────────────────────── -->
+    <string name="notification_channel_name">PhairPlay Service</string>
+    <string name="notification_channel_description">Persistent notification for the AirPlay/Miracast/Cast receiver service</string>
+    <string name="notification_status_running">Receiver active — advertising on network</string>
+    <string name="notification_status_stopped">Receiver stopped</string>
+    <!-- %1$s = sender device name -->
+    <string name="notification_status_streaming">Streaming from %1$s</string>
+
+    <!-- ── Settings section headers ────────────────────────────── -->
+    <string name="settings_section_display">Display</string>
+    <string name="settings_section_protocols">Protocols</string>
+    <string name="settings_section_airplay">AirPlay</string>
+    <string name="settings_section_service">Service</string>
+    <string name="settings_section_developer">Developer</string>
+    <string name="settings_section_about">About</string>
+
+    <!-- ── Settings row labels ─────────────────────────────────── -->
+    <string name="setting_display_name">Device Name</string>
+    <string name="setting_display_name_system_default">Using system device name</string>
+    <string name="setting_display_name_dialog_hint">Leave blank to use system device name</string>
+    <string name="setting_display_name_reset">Reset to default</string>
+    <!-- %1$s = the actual mDNS-registered name (may differ from entered name on collision) -->
+    <string name="setting_display_name_collision_note">Registered as: %1$s</string>
+    <string name="setting_airplay_enabled">AirPlay Receiver</string>
+    <string name="setting_airplay_subtitle">Accept connections from macOS</string>
+    <string name="setting_miracast_enabled">Miracast Receiver</string>
+    <string name="setting_miracast_subtitle">Accept connections from Windows and Android</string>
+    <string name="setting_homekit_enabled">HomeKit</string>
+    <string name="setting_homekit_subtitle">Add PhairPlay to the Home app as a TV. Lets you use the iPhone remote and Siri.</string>
+    <string name="setting_homekit_code">Pairing code: %1$s</string>
+    <string name="setting_homekit_paired">Paired with your Home</string>
+    <string name="setting_homekit_off">Turn HomeKit on to see the pairing code</string>
+    <string name="setting_homekit_reset">Reset HomeKit pairing</string>
+    <string name="setting_homekit_reset_subtitle">Removes PhairPlay from your Home so it can be added again.</string>
+
+    <!-- HomeKit setup flow -->
+    <string name="hk_ask_title">Add to Apple Home?</string>
+    <string name="hk_ask_body">HomeKit lets you turn this TV on and off from the Home app, control it with the remote on your iPhone\'s Control Center, and use Siri. Everything works over your local network — no account and no internet needed.</string>
+    <string name="hk_ask_yes">Yes, set it up</string>
+    <string name="hk_ask_no">Not now</string>
+
+    <string name="hk_code_title">Add it in the Home app</string>
+    <string name="hk_code_body">On your iPhone or iPad, follow these steps. Scan the code with the camera to skip the typing.</string>
+    <string name="hk_code_body_named">On your iPhone or iPad, follow these steps. This TV appears as \"%1$s\" — that is its hardware name, not the AirPlay name. Scan the code with the camera to skip the typing.</string>
+    <string name="hk_step_open_home">Open the Home app</string>
+    <string name="hk_step_add">Tap + then Add Accessory</string>
+    <string name="hk_step_more_options">Tap More options…</string>
+    <string name="hk_step_pick">Pick this TV from the list</string>
+    <string name="hk_step_pick_named">Pick \"%1$s\" from the list</string>
+    <string name="hk_step_enter_code">Enter the code below, or scan it</string>
+    <string name="hk_code_label">Setup code</string>
+    <string name="hk_code_scan_hint">Point your camera at the square to enter it automatically.</string>
+    <string name="hk_code_starting">Starting HomeKit — the code will appear in a moment…</string>
+    <string name="hk_pending_title">Not paired yet</string>
+    <string name="hk_pending_body">HomeKit is on and this TV is visible to the Home app. You can finish adding it whenever you like — the code stays the same. To see these instructions again, go to Settings and choose HomeKit setup.</string>
+    <string name="hk_code_unavailable">No code yet — HomeKit is still starting. Go back and try again in a moment.</string>
+    <string name="hk_uncertified_note">iOS will warn that this is an uncertified accessory. That is expected: PhairPlay is not an Apple-licensed product. Choose Add Anyway.</string>
+    <string name="hk_code_done">Done</string>
+    <string name="hk_later">Finish later</string>
+
+    <string name="hk_done_title">Paired</string>
+    <string name="hk_done_body">PhairPlay is in your Home. You can now:</string>
+    <string name="hk_cap_power">Turn the TV on and off from the Home app</string>
+    <string name="hk_cap_remote">Use the remote in Control Center on your iPhone</string>
+    <string name="hk_cap_volume">Change the volume from your phone</string>
+    <string name="hk_cap_siri">Ask Siri to turn the TV on or off</string>
+    <string name="hk_finish">Finish</string>
+
+    <string name="setting_homekit_setup">HomeKit setup</string>
+    <string name="setting_homekit_setup_subtitle">Show the pairing code and step-by-step instructions again.</string>
+    <string name="setting_dlna_enabled">DLNA Renderer</string>
+    <string name="setting_dlna_subtitle">Accept connections from VLC, Plex, BubbleUPnP</string>
+    <string name="setting_mirror_audio">Mirror audio</string>
+    <string name="setting_mirror_audio_subtitle">Play the Mac\'s sound while mirroring</string>
+    <string name="setting_pin_auth">Require pairing PIN</string>
+    <string name="setting_pin_auth_subtitle">Show a code on the TV that must be entered to connect</string>
+    <string name="setting_start_on_boot">Start on boot</string>
+    <string name="setting_debug_overlay">Debug overlay</string>
+    <string name="setting_debug_overlay_subtitle">Show live FPS, queue and drop stats while streaming</string>
+    <string name="setting_beat_pulse">Beat pulse</string>
+    <string name="setting_beat_pulse_subtitle">How hard the Now Playing backdrop reacts to the music</string>
+    <string name="setting_beat_pulse_calm">Calm</string>
+    <string name="setting_beat_pulse_normal">Normal</string>
+    <string name="setting_beat_pulse_strong">Strong</string>
+    <string name="setting_beat_pulse_insane">Insane</string>
+    <string name="setting_audio_delay">Audio delay</string>
+    <string name="setting_audio_delay_none">None</string>
+    <string name="setting_audio_delay_subtitle">Hold audio back further if it runs ahead of the sender</string>
+    <string name="setting_beat_delay">Beat delay</string>
+    <string name="setting_beat_delay_subtitle">Shift the beat animation later to match a Bluetooth speaker</string>
+    <string name="setting_pip">Picture-in-picture</string>
+    <string name="setting_pip_subtitle">Shrink mirrored video into a corner when you leave the app</string>
+    <string name="setting_back_action">Back button</string>
+    <string name="setting_back_action_subtitle">What happens when you press Back</string>
+    <string name="back_action_stop_stream">Stop the stream</string>
+    <string name="back_action_stop_stream_detail">Ends the stream, stays in PhairPlay, keeps receiving</string>
+    <string name="back_action_go_home">Go to Fire TV Home</string>
+    <string name="back_action_go_home_detail">Leaves PhairPlay, stream keeps playing</string>
+    <string name="back_action_exit_app">Exit PhairPlay</string>
+    <string name="back_action_exit_app_detail">Ends the stream and stops receiving entirely</string>
+    <string name="setting_force_high_res">Higher resolution (1440p)</string>
+    <string name="setting_force_high_res_subtitle">Sharper mirroring; uses more CPU. Off = 1080p</string>
+    <string name="setting_audio_buffer">Audio buffer</string>
+    <string name="setting_audio_buffer_subtitle">Lower = less delay, higher = fewer glitches</string>
+    <string name="setting_audio_buffer_default">%1$d ms (default)</string>
+    <string name="setting_version">Version</string>
+    <string name="setting_update">Check for updates</string>
+    <string name="setting_update_checking">Checking…</string>
+    <string name="setting_update_uptodate">Up to date (%1$s)</string>
+    <string name="setting_update_available">%1$s available</string>
+    <string name="setting_update_failed">Check failed</string>
+    <string name="setting_update_no_asset">Release %1$s has no APK attached, so there is nothing to install from here.</string>
+    <string name="setting_update_download_failed">Download failed. Nothing was installed.</string>
+    <string name="setting_update_install">Download and install</string>
+    <string name="setting_update_needs_install_permission">Fire OS blocks apps from installing other apps until you allow it. Grant \"Install unknown apps\" for PhairPlay, then come straight back — the download is already saved and the install will carry on by itself.</string>
+    <string name="setting_update_needs_permission_short">Needs permission</string>
+    <string name="setting_update_downloading">Downloading…</string>
+    <string name="setting_reset_defaults">Reset to defaults</string>
+    <string name="setting_reset_confirm">This clears every setting and replays the first-run setup on the next launch.</string>
+
+    <!-- ── Waiting screen (legacy, used by WaitingScreen view) ─── -->
+    <string name="waiting_title">Ready for AirPlay</string>
+    <string name="waiting_subtitle">Open AirPlay on your Mac and select this device</string>
+    <string name="waiting_device_label">This device:</string>
+    <string name="streaming_hint">Press Back to stop streaming</string>
+
+    <!-- ── Now playing (audio-only screen) ─────────────────────── -->
+    <string name="now_playing_audio">Playing audio</string>
+    <string name="now_playing_from">Audio from %1$s</string>
+
+    <!-- ── Pairing PIN (access control) ─────────────────────────── -->
+    <string name="pairing_pin_title">AirPlay pairing code</string>
+    <string name="pairing_pin_hint">Enter this code on your device to connect</string>
+    <string name="pairing_pin_cancel_hint">Press Back to cancel</string>
+
+    <!-- On-screen controls shown over screen mirroring and AirPlay video -->
+    <string name="mirror_control_stop">Stop streaming</string>
+    <string name="mirror_control_pip">Picture-in-picture</string>
+    <string name="mirror_control_hint">Press Back to hide these controls</string>
+
+    <!-- ── Error messages ──────────────────────────────────────── -->
+    <string name="error_network_unavailable">No Wi-Fi connection. Please connect to Wi-Fi.</string>
+    <string name="error_mdns_failed">Failed to advertise on the network.</string>
+    <string name="error_wifi_p2p_unavailable">Miracast is not supported on this device.</string>
+    <string name="error_cast_unavailable">Google Cast requires Google Play Services (not available on this device).</string>
+
+    <!-- ── Accessibility ───────────────────────────────────────── -->
+    <string name="content_desc_airplay_icon">AirPlay protocol icon</string>
+    <string name="content_desc_miracast_icon">Miracast protocol icon</string>
+    <string name="content_desc_cast_icon">Google Cast protocol icon</string>
+    <string name="content_desc_status_dot">Status indicator</string>
+
+
+    <!-- Now Playing screen -->
+    <string name="settings_section_now_playing">Now Playing</string>
+    <string name="setting_screensaver">Idle screensaver</string>
+    <string name="setting_screensaver_subtitle">Dims to a drifting card on black when nothing changes</string>
+    <string name="setting_screensaver_timeout">Screensaver after</string>
+    <string name="setting_screensaver_timeout_subtitle">Minutes of no remote input or track change</string>
+    <string name="now_playing_info_header">TRACK INFO</string>
+    <string name="now_playing_info_hint">Menu to close</string>
+    <plurals name="setting_screensaver_timeout_value">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <!-- Sender volume -->
+    <string name="setting_sender_volume">Sender volume controls</string>
+    <string name="setting_sender_volume_subtitle">What the phone\'s volume slider is allowed to change</string>
+    <string name="setting_sender_volume_off">App volume only</string>
+    <string name="setting_sender_volume_external">Bluetooth &amp; soundbar only</string>
+    <string name="setting_sender_volume_always">Always control device volume</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_done">Start using PhairPlay</string>
+    <string name="onboarding_welcome_title">Welcome to PhairPlay</string>
+    <string name="onboarding_welcome_body">Turn this TV into an AirPlay and DLNA receiver. Send audio, video and photos from an iPhone, iPad or Mac — no cables, no account.\n\nThis takes about a minute to set up.</string>
+    <string name="onboarding_required_title">Required permissions</string>
+    <string name="onboarding_required_body">PhairPlay needs these to receive streams at all.</string>
+    <string name="onboarding_required_none">Nothing to grant — this device gives PhairPlay everything it needs at install time.</string>
+    <string name="onboarding_optional_title">Recommended</string>
+    <string name="onboarding_optional_body">Optional, but PhairPlay works noticeably better with them.</string>
+    <string name="onboarding_ready_title">You\'re set</string>
+    <string name="onboarding_ready_body">PhairPlay is advertising on your network. Open Control Centre on your iPhone, tap Screen Mirroring and pick this TV — or tap the AirPlay icon inside an app like YouTube to send a video at full quality instead of mirroring.\n\nWhile music is playing, play/pause and skip on the remote control the phone, and MENU moves the Now Playing card.\n\nAll of this can be changed later in Settings.</string>
+    <string name="onboarding_perm_notifications">Notifications</string>
+    <string name="onboarding_perm_notifications_why">Shows the persistent status while a stream is active. Android requires it for the background receiver.</string>
+    <string name="onboarding_perm_location">Location</string>
+    <string name="onboarding_perm_location_why">Android gates Wi\u2011Fi Direct discovery behind location on this version. Only needed for Miracast — PhairPlay never reads your position.</string>
+    <string name="onboarding_perm_overlay">Open app automatically</string>
+    <string name="onboarding_perm_overlay_why">Lets PhairPlay come to the foreground by itself when a device connects. Without it you get a notification you have to click.</string>
+    <string name="onboarding_grant">Grant</string>
+    <string name="onboarding_granted">Granted</string>
+    <string name="onboarding_open_settings">Open settings</string>
+    <string name="onboarding_overlay_adb_hint">Fire TV has no screen for this permission — Amazon does not ship one. Without it PhairPlay cannot open itself when a sender connects; you tap the notification instead. To grant it, run from a computer:  adb shell appops set com.phairplay.firetv SYSTEM_ALERT_WINDOW allow</string>
+    <string name="protocol_detail_last_sender">Last: %1$s · %2$s</string>
+    <string name="last_sender_just_now">just now</string>
+    <string name="setting_remember_pin">Remember paired senders</string>
+    <string name="setting_remember_pin_subtitle">A sender that has entered the PIN once won\'t be asked again</string>
+    <string name="setting_forget_pairings">Forget paired senders</string>
+    <string name="setting_input_apps">Home app shortcuts</string>
+    <string name="setting_input_apps_none">None</string>
+    <string name="setting_input_apps_slot">Shortcut %1$d</string>
+    <string name="setting_input_apps_clear">None (remove shortcut)</string>
+    <string name="setting_forget_pairings_done">Paired senders forgotten — the PIN will be required again</string>
+    <!-- Onboarding: recommended settings -->
+    <string name="onboarding_prefs_title">Recommended settings</string>
+    <string name="onboarding_prefs_body">Sensible defaults are already selected. Change anything you like — it\'s all in Settings later too.</string>
+    <string name="onboarding_prefs_pin">Require a PIN to connect</string>
+    <string name="onboarding_prefs_pin_no">No — anyone on my network can connect</string>
+    <string name="onboarding_prefs_pin_remember">Yes, but remember paired senders</string>
+    <string name="onboarding_prefs_pin_always">Yes, every time</string>
+    <string name="onboarding_prefs_receivers">Receivers to run</string>
+    <string name="onboarding_prefs_screensaver">Screensaver when idle</string>
+    <string name="onboarding_prefs_quality">Playback quality</string>
+    <!-- Quit -->
+    <string name="setting_quit">Quit PhairPlay</string>
+    <string name="setting_quit_subtitle">Stops all receivers and closes the app</string>
+    <string name="setting_quit_confirm">Stop receiving and close PhairPlay? Senders won\'t see this TV until you open it again.</string>
+    <!-- Formatted UI strings. Placeholders rather than concatenation so they can be translated
+         and so right-to-left locales can reorder them. -->
+    <string name="time_remaining_format">-%1$s</string>
+    <string name="audio_from_sender">Audio from %1$s</string>
+    <string name="onboarding_step">STEP %1$d OF %2$d</string>
+    <string name="settings_version_logs">%1$s\nLogs: http://%2$s:%3$s  Tail: http://%2$s:%4$s</string>
+
+    <!-- Permissions section -->
+    <string name="settings_section_permissions">Permissions</string>
+    <string name="setting_perm_on">Granted</string>
+    <string name="setting_perm_off">Not granted</string>
+    <string name="setting_perm_remote">Remote control outside PhairPlay</string>
+    <string name="setting_perm_remote_granted">Granted. The remote can navigate outside PhairPlay — but Fire TV blocks the normal way to move the selection, so expect it to be unresponsive or to skip around on the home screen and in apps like Netflix. Root is the only way to make this reliable everywhere.</string>
+    <string name="setting_remote">Remote control</string>
+    <string name="setting_remote_subtitle">Off by default. Works properly inside PhairPlay; unreliable elsewhere — see the permission notice below.</string>
+
+    <string name="setting_artwork_lookup">Find missing album art</string>
+    <string name="setting_artwork_lookup_subtitle">When a sender streams without cover art — most DLNA apps do — look one up by title using MusicBrainz and the Cover Art Archive. Track names are sent to those services while this is on.</string>
+    <string name="setting_backdrop">Backdrop</string>
+    <string name="setting_backdrop_subtitle">What fills the screen behind the Now Playing card.</string>
+    <string name="backdrop_dynamic">Dynamic</string>
+    <string name="backdrop_dynamic_detail">Album colours across the whole screen, moving with the beat.</string>
+    <string name="backdrop_projector">Projector</string>
+    <string name="backdrop_projector_detail">Three band orbs on true black, faded out on every side so a projected image has no visible edge.</string>
+    <string name="backdrop_black">Black</string>
+    <string name="backdrop_black_detail">Plain black. No colour and nothing moving.</string>
+    <string name="setting_stream_end">Exit when the stream ends</string>
+    <string name="setting_stream_end_subtitle">Leave for the Fire TV home screen as soon as the sender stops. Off keeps PhairPlay on screen, ready for the next stream.</string>
+    <string name="setting_perm_overlay">Show the remote\'s focus ring</string>
+    <string name="setting_perm_overlay_granted">Granted. The remote draws its own highlight in apps that will not move theirs — the Fire TV launcher among them.</string>
+    <string name="setting_perm_overlay_explanation">The Fire TV launcher refuses to move its highlight for the remote, so PhairPlay draws its own ring instead. Without this the remote still navigates and selects — you just cannot see where it is.</string>
+    <string name="setting_perm_sleep">Turn the display off</string>
+    <string name="setting_perm_sleep_granted">Granted. Turning PhairPlay off in the Home app blanks the display.\n\nNote: while this is on, PhairPlay cannot be uninstalled — Android blocks it for device admins. Revoke first if you want to remove the app.</string>
+    <string name="setting_perm_revoke">Revoke</string>
+    <string name="setting_perm_open_settings">Open Settings anyway</string>
+    <string name="setting_perm_remote_adb">Fire TV does not list third-party accessibility services in its Settings menu, so this has to be granted over adb:\n\n%1$s\n\nEven once granted, expect the remote to be unresponsive or to skip around on the Fire TV home screen and in apps like Netflix. Fire TV blocks the way apps normally move the selection, so PhairPlay has to fake it with a drawn highlight and synthetic swipes. Inside PhairPlay the remote works properly. A rooted Fire TV can inject real button presses and is the only way to get this working everywhere.</string>
+    <string name="setting_perm_sleep_explanation">Lets PhairPlay blank the display when you turn it off from the Home app. Nothing else uses this.</string>
+    <string name="setting_perm_no_screen">This Fire TV has no screen for that permission. Grant it from a computer instead:\n\n%1$s</string>
+</resources>
