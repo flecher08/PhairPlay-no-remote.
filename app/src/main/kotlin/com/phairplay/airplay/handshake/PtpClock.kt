@@ -35,25 +35,27 @@ import com.phairplay.util.Logger
 class PtpClock {
 
     /** Grandmaster clock minus ours, nanoseconds. Meaningful once [synchronised]. */
-    var offsetNanos: Long = 0L
+    @Volatile var offsetNanos: Long = 0L
         private set
 
     /** One-way delay estimate; also the quality signal for [offsetNanos]. */
-    var pathDelayNanos: Long = 0L
+    @Volatile var pathDelayNanos: Long = 0L
         private set
 
-    var bestPathDelayNanos: Long = Long.MAX_VALUE
+    @Volatile var bestPathDelayNanos: Long = Long.MAX_VALUE
         private set
 
-    var synchronised: Boolean = false
+    @Volatile var synchronised: Boolean = false
         private set
 
     /** Identity of the grandmaster we are following, so foreign traffic can be ignored. */
-    var grandmasterIdentity: Long? = null
+    @Volatile var grandmasterIdentity: Long? = null
         private set
 
     /** Offset AND rate, so a group holds together over minutes rather than seconds. */
     val model = SenderClockModel()
+
+    private val lock = Any()
 
     private var pendingSyncSequence: Int? = null
     private var pendingSyncReceiveNanos: Long = 0L
@@ -72,8 +74,8 @@ class PtpClock {
      * A two-step Sync's own timestamp is a placeholder — the real one arrives in the Follow_Up —
      * so it is recorded as pending and nothing is computed yet.
      */
-    fun onSync(header: PtpMessage.Header, localReceiveNanos: Long) {
-        if (!accept(header)) return
+    fun onSync(header: PtpMessage.Header, localReceiveNanos: Long) = synchronized(lock) {
+        if (!accept(header)) return@synchronized
         pendingSyncSequence = header.sequenceId
         pendingSyncReceiveNanos = localReceiveNanos
         pendingSyncCorrection = header.correctionNanos
@@ -82,13 +84,13 @@ class PtpClock {
     }
 
     /** Handles a Follow_Up, which supplies the origin time for the Sync of the same sequence. */
-    fun onFollowUp(header: PtpMessage.Header) {
-        if (!accept(header)) return
+    fun onFollowUp(header: PtpMessage.Header) = synchronized(lock) {
+        if (!accept(header)) return@synchronized
         // Sequence matching matters: on a lossy link the Follow_Up for a Sync we never saw would
         // otherwise be paired with an unrelated receive time.
         if (header.sequenceId != pendingSyncSequence) {
             Logger.w("PTP: Follow_Up seq=${header.sequenceId} does not match pending Sync ${pendingSyncSequence}")
-            return
+            return@synchronized
         }
         pendingSyncOriginNanos = header.timestampNanos
         pendingSyncCorrection += header.correctionNanos
@@ -115,7 +117,7 @@ class PtpClock {
     }
 
     /** Records that we sent a Delay_Req, so its response can be matched and timed. */
-    fun onDelayReqSent(sequenceId: Int, localSendNanos: Long) {
+    fun onDelayReqSent(sequenceId: Int, localSendNanos: Long) = synchronized(lock) {
         delayReqSequence = sequenceId
         delayReqSendNanos = localSendNanos
     }
@@ -126,23 +128,23 @@ class PtpClock {
      * @param ourClockIdentity our own clock identity — a Delay_Resp addressed to a different port
      *   belongs to another receiver in the group and must not be consumed.
      */
-    fun onDelayResp(header: PtpMessage.Header, ourClockIdentity: Long, ourPortNumber: Int) {
-        if (!accept(header)) return
+    fun onDelayResp(header: PtpMessage.Header, ourClockIdentity: Long, ourPortNumber: Int) = synchronized(lock) {
+        if (!accept(header)) return@synchronized
         if (header.requestingClockIdentity != ourClockIdentity ||
             header.requestingPortNumber != ourPortNumber
-        ) return
-        if (header.sequenceId != delayReqSequence) return
+        ) return@synchronized
+        if (header.sequenceId != delayReqSequence) return@synchronized
 
-        val t4 = header.timestampNanos ?: return
+        val t4 = header.timestampNanos ?: return@synchronized
         val reverse = t4 - delayReqSendNanos - header.correctionNanos
-        val forward = lastSyncDeltaNanos ?: return
+        val forward = lastSyncDeltaNanos ?: return@synchronized
 
         val delay = (forward + reverse) / 2
         // A negative one-way delay is physically impossible; it means the two directions were
         // timed against inconsistent clocks. Averaging it in would corrupt the estimate silently.
         if (delay < 0) {
             Logger.w("PTP: discarding measurement with negative path delay (${delay / 1000}us)")
-            return
+            return@synchronized
         }
 
         pathDelayNanos = delay
@@ -158,6 +160,58 @@ class PtpClock {
         }
     }
 
+    /**
+     * Applies a round-trip timing sample obtained from the LAN NQPTP bridge (fallback mode for
+     * non-rooted Android devices that cannot bind UDP ports 319/320).
+     *
+     * @param gmIdentity active NQPTP grandmaster clock ID (or 0 if unknown)
+     * @param gmNowNanos grandmaster time reported by the bridge at the midpoint of the round trip
+     * @param localSendNanos local `System.nanoTime()` when the probe was sent
+     * @param localRecvNanos local `System.nanoTime()` when the reply arrived
+     */
+    fun onBridgeSample(
+        gmIdentity: Long,
+        gmNowNanos: Long,
+        localSendNanos: Long,
+        localRecvNanos: Long,
+    ) = synchronized(lock) {
+        val rtt = localRecvNanos - localSendNanos
+        if (rtt < 0L || rtt > MAX_BRIDGE_RTT_NANOS) return@synchronized
+        val delay = rtt / 2L
+        val midpointLocal = localSendNanos + delay
+        val sampleOffset = gmNowNanos - midpointLocal
+
+        if (gmIdentity != 0L && grandmasterIdentity != null && grandmasterIdentity != gmIdentity) {
+            Logger.i("PTP bridge: grandmaster switched ${grandmasterIdentity?.toString(16)} -> ${gmIdentity.toString(16)}")
+            model.reset()
+            bestPathDelayNanos = Long.MAX_VALUE
+        }
+        if (gmIdentity != 0L) grandmasterIdentity = gmIdentity
+
+        if (delay < bestPathDelayNanos) bestPathDelayNanos = delay
+        pathDelayNanos = delay
+        offsetNanos = sampleOffset
+        synchronised = true
+
+        if (delay <= bestPathDelayNanos * CLEAN_SAMPLE_FACTOR) {
+            model.addSample(midpointLocal, gmNowNanos)
+        }
+    }
+
+    /** Locks onto a preferred grandmaster (e.g., learned from SETPEERSX or Announce). */
+    fun setPreferredGrandmaster(clockIdentity: Long) = synchronized(lock) {
+        if (grandmasterIdentity != clockIdentity) {
+            Logger.i("PTP: selecting grandmaster ${clockIdentity.toString(16)}")
+            grandmasterIdentity = clockIdentity
+            pendingSyncSequence = null
+            pendingSyncOriginNanos = null
+            lastSyncDeltaNanos = null
+            delayReqSequence = null
+            bestPathDelayNanos = Long.MAX_VALUE
+            model.reset()
+        }
+    }
+
     private fun refine() {
         val forward = lastSyncDeltaNanos ?: return
         // Between Delay_Resps, hold the measured path delay and let Sync updates track the offset.
@@ -165,13 +219,15 @@ class PtpClock {
     }
 
     /** Converts a grandmaster timestamp into our local timebase — the direction playback needs. */
-    fun localNanosAt(ptpNanos: Long): Long =
+    fun localNanosAt(ptpNanos: Long): Long = synchronized(lock) {
         if (model.confident) model.localNanosAt(ptpNanos) else ptpNanos - offsetNanos
+    }
 
-    fun ptpNanosAt(localNanos: Long): Long =
+    fun ptpNanosAt(localNanos: Long): Long = synchronized(lock) {
         if (model.confident) model.senderNanosAt(localNanos) else localNanos + offsetNanos
+    }
 
-    fun reset() {
+    fun reset() = synchronized(lock) {
         offsetNanos = 0
         pathDelayNanos = 0
         bestPathDelayNanos = Long.MAX_VALUE
@@ -203,5 +259,7 @@ class PtpClock {
 
     companion object {
         private const val CLEAN_SAMPLE_FACTOR = 2
+        /** Ignore bridge RTT spikes over 100ms — they add up to 50ms of asymmetry error. */
+        private const val MAX_BRIDGE_RTT_NANOS = 100_000_000L
     }
 }

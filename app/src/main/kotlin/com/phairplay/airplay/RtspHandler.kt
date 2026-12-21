@@ -54,10 +54,23 @@ open class RtspHandler(
     private val onMirrorAudioStop: () -> Unit = {},
     /** AirPlay 2 mirror TEARDOWN of just the video stream (type 110) — stop video, keep audio. */
     private val onMirrorVideoStop: () -> Unit = {},
-    /** AirPlay 2 buffered audio-only SETUP (type 103, Apple Music → TV); returns the TCP data port. */
-    private val onBufferedAudioStart: () -> Int = { 0 },
+    /** AirPlay 2 buffered audio-only SETUP (type 103, Apple Music → TV); returns (dataPort, controlPort, audioBufferSize). */
+    private val onBufferedAudioStart: (
+        sessionKey: ByteArray?,
+        audioFormat: Long?,
+        codecType: Int?,
+        framesPerPacket: Int?,
+    ) -> Triple<Int, Int, Long> = { _, _, _, _ -> Triple(0, 0, com.phairplay.airplay.handshake.BufferedAudioServer.BUFFER_SIZE_BYTES) },
     /** Stops the buffered audio-only stream (type 103 TEARDOWN). */
     private val onBufferedAudioStop: () -> Unit = {},
+    /** AirPlay 2 initial PTP SETUP (no `ekey` / no `streams`): opens event channel and starts PTP timing. Returns eventPort. */
+    private val onPtpSetupRequested: (remoteAddress: java.net.InetAddress) -> Int = { 0 },
+    /** `SETPEERS` / `SETPEERSX` updated the group's timing peer list. */
+    private val onPeersUpdated: (List<com.phairplay.airplay.handshake.MultiRoomGroup.Peer>) -> Unit = {},
+    /** `SETRATEANCHORTIME` updated the shared playback anchor. */
+    private val onAnchorUpdated: (com.phairplay.airplay.handshake.MultiRoomGroup.Anchor) -> Unit = {},
+    /** `FLUSHBUFFERED` immediate (fromSeq == null) or deferred (fromSeq != null) flush. */
+    private val onBufferedFlush: (fromSeq: Int?, untilSeq: Int) -> Unit = { _, _ -> },
     /** Sender volume change (AirPlay dB: −30…0, or ≤ −144 = mute) via SET_PARAMETER. */
     private val onVolume: (Float) -> Unit = {},
     /** Now-playing track metadata (DMAP) from SET_PARAMETER — any field may be null. */
@@ -407,7 +420,7 @@ open class RtspHandler(
             // playback) and log their bodies so the anchor/rate/peer formats can be implemented.
             "SETRATEANCHORTIME", "SETRATEANCHORTIM" -> handleSetRateAnchorTime(request)
             "SETPEERS", "SETPEERSX"                 -> handleSetPeers(request)
-            "FLUSHBUFFERED"                         -> handleBufferedControl(request, "FLUSHBUFFERED")
+            "FLUSHBUFFERED"                         -> handleFlushBuffered(request)
             "PUT"           -> handlePhotoPutInternal(request)
             "DELETE"        -> handlePhotoDeleteInternal(request)
             // AirPlay 2 handshake is HTTP-style (GET/POST with bodies) over the RTSP socket.
@@ -700,10 +713,10 @@ open class RtspHandler(
     private fun handleServerInfo(request: RtspRequest): RtspResponse {
         val info = mapOf(
             "deviceid" to com.phairplay.util.NetworkUtils.getMacAddress(),
-            "features" to 0x1E5A7FFFF7L,
+            "features" to MdnsService.AIRPLAY_FEATURES_VALUE,
             "model" to "AppleTV6,2",
             "protovers" to "1.1",
-            "srcvers" to AirPlayVersion.ADVERTISED,
+            "srcvers" to AirPlayVersion.ADVERTISED_AIRPLAY,
         )
         return RtspResponse(
             200, "OK",
@@ -734,18 +747,19 @@ open class RtspHandler(
     }
 
     /**
-     * Acknowledges an AirPlay 2 buffered-audio control verb (SETRATEANCHORTIME / SETPEERS /
-     * FLUSHBUFFERED). Returning 200 keeps an audio-only session alive (a 501 would make macOS abort).
+     * FLUSHBUFFERED — immediate (no `flushFromSeq`) or deferred (`flushFromSeq` + `flushUntilSeq`)
+     * buffered-audio flush, matching Shairport Sync's `handle_flushbuffered`.
      */
-    private fun handleBufferedControl(request: RtspRequest, label: String): RtspResponse {
-        val n = request.bodyBytes.size
-        if (n > 0) {
+    private fun handleFlushBuffered(request: RtspRequest): RtspResponse {
+        if (request.bodyBytes.isNotEmpty()) {
             runCatching {
                 val p = PlistCodec.decode(request.bodyBytes)
-                Logger.d("$label body ($n B): " + p.entries.joinToString { (k, v) ->
-                    "$k=" + when (v) { is ByteArray -> "${v.size}B"; is List<*> -> "list[${v.size}]"; else -> v.toString() }
-                })
-            }.onFailure { Logger.d("$label body ($n B, non-plist)") }
+                val fromSeq = (p["flushFromSeq"] as? Number)?.toInt()
+                val untilSeq = (p["flushUntilSeq"] as? Number)?.toInt() ?: 0
+                Logger.i("FLUSHBUFFERED fromSeq=$fromSeq untilSeq=$untilSeq")
+                if (fromSeq == null) group.clearAnchor()
+                onBufferedFlush(fromSeq, untilSeq)
+            }.onFailure { Logger.w("FLUSHBUFFERED body could not be parsed: ${it.message}") }
         }
         return RtspResponse(200, "OK", protocol = request.responseProtocol())
     }
@@ -765,6 +779,7 @@ open class RtspHandler(
                 val peers = com.phairplay.airplay.handshake.MultiRoomGroup
                     .parsePeers(PlistCodec.decodeRoot(request.bodyBytes))
                 group.setPeers(peers)
+                onPeersUpdated(peers)
             }.onFailure { Logger.w("SETPEERS body could not be parsed: ${it.message}") }
         }
         return RtspResponse(200, "OK", protocol = request.responseProtocol())
@@ -780,8 +795,12 @@ open class RtspHandler(
             runCatching {
                 val dict = PlistCodec.decode(request.bodyBytes)
                 val anchor = com.phairplay.airplay.handshake.MultiRoomGroup.parseAnchor(dict)
-                if (anchor != null) group.setAnchor(anchor)
-                else Logger.w("SETRATEANCHORTIME without rtpTime/networkTimeSecs — ignoring")
+                if (anchor != null) {
+                    group.setAnchor(anchor)
+                    onAnchorUpdated(anchor)
+                } else {
+                    Logger.w("SETRATEANCHORTIME without rtpTime/networkTimeSecs — ignoring")
+                }
             }.onFailure { Logger.w("SETRATEANCHORTIME body could not be parsed: ${it.message}") }
         }
         return RtspResponse(200, "OK", protocol = request.responseProtocol())
@@ -1018,6 +1037,25 @@ open class RtspHandler(
             response["eventPort"] = eventPort.toLong()
             response["timingPort"] = timingPort.toLong()
             Logger.i("mirror SETUP keys OK — eventPort=$eventPort timingPort=$timingPort (sender timing $senderTimingPort)")
+        } else if (req["streams"] == null && (req["timingProtocol"] as? String) == "PTP") {
+            // AirPlay 2 multi-room / buffered-audio initial SETUP carries timingProtocol="PTP" and
+            // timingPeerInfo (with no ekey). Reply with eventPort, timingPort=0, and our own
+            // timingPeerInfo — matching Shairport Sync's rtsp.c.
+            val remoteAddr = currentRemoteAddress ?: error("PTP SETUP without remote address")
+            val eventPort = onPtpSetupRequested(remoteAddr)
+            response["eventPort"] = eventPort.toLong()
+            response["timingPort"] = 0L
+            if (req["timingPeerInfo"] != null) {
+                val selfIp = currentLocalAddress?.hostAddress?.substringBefore('%') ?: ""
+                val addrs = buildList {
+                    if (selfIp.isNotEmpty()) add(selfIp)
+                }
+                response["timingPeerInfo"] = mapOf(
+                    "Addresses" to addrs,
+                    "ID" to selfIp,
+                )
+            }
+            Logger.i("AP2 PTP SETUP OK — eventPort=$eventPort remote=${remoteAddr.hostAddress}")
         }
 
         val streams = req["streams"] as? List<*>
@@ -1055,20 +1093,32 @@ open class RtspHandler(
                         mapOf("type" to 96L, "dataPort" to dataPort.toLong(), "controlPort" to controlPort.toLong())
                     }
                     103 -> {
-                        // Buffered (audio-only) AirPlay 2 — accepted + instrumented, but the macOS
-                        // Music stream stays FairPlay-encrypted (undecryptable), so playback is not
-                        // wired. Stream fields (codec ct, audioFormat, shk/shiv, latencies) logged for ref.
-                        Logger.d("buffered audio stream type=103 dict: " + stream.entries.joinToString { (k, v) ->
+                        // Buffered (audio-only) AirPlay 2 stream (ChaCha20-Poly1305 with SETUP `shk`).
+                        Logger.i("buffered audio stream type=103 dict: " + stream.entries.joinToString { (k, v) ->
                             "$k=" + when (v) { is ByteArray -> "${v.size}B"; is List<*> -> "list[${v.size}]"; else -> v.toString() }
                         })
                         if (!audioEnabled) {
                             Logger.i("buffered audio (type=103) ignored (audio disabled in settings)")
                             return@mapNotNull null
                         }
-                        val dataPort = onBufferedAudioStart()
+                        val shk = stream["shk"] as? ByteArray
+                        val audioFormat = (stream["audioFormat"] as? Number)?.toLong()
+                        val ct = (stream["ct"] as? Number)?.toInt()
+                        val spf = (stream["spf"] as? Number)?.toInt()
+                        val (dataPort, controlPort, audioBufferSize) =
+                            onBufferedAudioStart(shk, audioFormat, ct, spf)
                         activeStreamTypes.add(103)
-                        Logger.i("buffered audio stream type=103 dataPort=$dataPort")
-                        mapOf("type" to 103L, "dataPort" to dataPort.toLong())
+                        currentSession?.let { onSenderInfoChanged(it.senderName, it.senderDeviceType) }
+                        Logger.i(
+                            "buffered audio stream type=103 dataPort=$dataPort controlPort=$controlPort " +
+                                "bufSize=$audioBufferSize hasShk=${shk?.size == 32}"
+                        )
+                        buildMap {
+                            put("type", 103L)
+                            put("dataPort", dataPort.toLong())
+                            put("audioBufferSize", audioBufferSize)
+                            if (controlPort > 0) put("controlPort", controlPort.toLong())
+                        }
                     }
                     else -> {
                         Logger.i("mirror SETUP stream dict: " + stream.entries.joinToString { (k, v) ->

@@ -94,6 +94,26 @@ class MultiRoomGroupTest {
         assertNull(MultiRoomGroup.parseAnchor(mapOf("networkTimeSecs" to 1L)))
     }
 
+    @Test
+    fun `parses networkTimeTimelineID and handles 32-bit RTP wraparound`() {
+        val anchor = MultiRoomGroup.parseAnchor(
+            mapOf(
+                "rtpTime" to 0xFFFFFF00L,
+                "networkTimeSecs" to 100L,
+                "networkTimeFrac" to 0L,
+                "networkTimeTimelineID" to 0x1122334455667788L,
+                "rate" to 1,
+            ),
+        )
+        assertNotNull(anchor)
+        assertEquals(0x1122334455667788L, anchor!!.networkTimeTimelineID)
+
+        val group = MultiRoomGroup().apply { setAnchor(anchor) }
+        // 0x00000100 is 512 samples AFTER 0xFFFFFF00 across 32-bit wraparound.
+        val expected = 100L * 1_000_000_000L + (512L * 1_000_000_000L) / sampleRate
+        assertEquals(expected, group.networkTimeForRtp(0x00000100L, sampleRate))
+    }
+
     // ─── Scheduling ──────────────────────────────────────────────────────────
 
     @Test

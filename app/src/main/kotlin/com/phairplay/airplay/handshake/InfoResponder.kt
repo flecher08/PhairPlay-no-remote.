@@ -37,15 +37,18 @@ object InfoResponder {
         // the SRP pair-setup flow. NOTE: exact flag semantics are sender-version-dependent — verify
         // against macOS and adjust if pairing doesn't trigger.
         val statusFlags = if (pinRequired) STATUS_FLAGS or STATUS_FLAG_PIN_REQUIRED else STATUS_FLAGS
+        val uuid = NetworkUtils.getPersistentUuid(context)
         val info = mapOf(
             "deviceID" to mac,
             "macAddress" to mac,
             "features" to AIRPLAY_FEATURES,
+            "featuresEx" to com.phairplay.airplay.MdnsService.AIRPLAY_FEATURES_EX,
             "statusFlags" to statusFlags,
             "model" to MODEL,
             "name" to NetworkUtils.getDeviceName(context),
             "sourceVersion" to SOURCE_VERSION,
-            "pi" to NetworkUtils.getPersistentUuid(context),
+            "pi" to uuid,
+            "psi" to uuid,
             "pk" to PairingKeys.get(context).edPublic,
             "vv" to 2L,
             "protovers" to "1.1",
@@ -124,8 +127,8 @@ object InfoResponder {
         return PlistCodec.encode(info)
     }
 
-    /** 64-bit features value; mirrors MdnsService's "0x5A7FFFF7,0x1E" (low,high 32-bit halves). */
-    private const val AIRPLAY_FEATURES = 0x1E5A7FFFF7L
+    /** 64-bit features value; shared with MdnsService ("0x5A7FFFF7,0x31E"). */
+    private const val AIRPLAY_FEATURES = com.phairplay.airplay.MdnsService.AIRPLAY_FEATURES_VALUE
 
     /** Matches RPiPlay's /info statusFlags (0x44). */
     private const val STATUS_FLAGS = 68L
@@ -134,7 +137,7 @@ object InfoResponder {
     private const val STATUS_FLAG_PIN_REQUIRED = 0x8L
 
     private const val MODEL = "AppleTV6,2"
-    private const val SOURCE_VERSION = AirPlayVersion.ADVERTISED
+    private const val SOURCE_VERSION = AirPlayVersion.ADVERTISED_AIRPLAY
 
     /** Used when the audio service can't be read at all. */
     private const val DEFAULT_VOLUME_DB = -20.0

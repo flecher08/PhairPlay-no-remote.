@@ -167,14 +167,22 @@ class MdnsService(
             port = AIRPLAY_PORT
 
             // Core identity TXT records
+            val uuid = NetworkUtils.getPersistentUuid(context)
             setAttribute("deviceid", NetworkUtils.getMacAddress())
             setAttribute("features", AIRPLAY_FEATURES)
+            setAttribute("fex", AIRPLAY_FEATURES_EX)
             setAttribute("model", AIRPLAY_MODEL)
-            // The _airplay service claims the modern generation; _raop below stays old so iOS keeps
-            // granting DACP. See AirPlayVersion for why the two are allowed to disagree.
+            // The _airplay service claims the modern generation; _raop below stays old so legacy
+            // RAOP behaviour is unaffected. See AirPlayVersion.
             setAttribute("srcvers", AIRPLAY_MIRRORING_VERSION)
             setAttribute("vv", "2")                             // AirPlay protocol version 2
-            setAttribute("pi", NetworkUtils.getPersistentUuid(context))
+            setAttribute("pi", uuid)
+            setAttribute("psi", uuid)
+            setAttribute("gid", uuid)
+            setAttribute("igl", "0")
+            setAttribute("gcgl", "0")
+            setAttribute("pgid", uuid)
+            setAttribute("pgcgl", "0")
             setAttribute("flags", "0x4")                        // Screen-mirroring receiver
             setAttribute("protovers", "1.1")
             // The Ed25519 identity, hex-encoded — the same key GET /info returns.
@@ -328,10 +336,32 @@ class MdnsService(
         const val AIRPLAY_PORT = 7000
 
         /**
-         * AirPlay feature bitmask: advertise screen mirroring, video, and audio support.
-         * See TECHNICAL_SPEC.md §8 for the full bit-level breakdown.
+         * AirPlay 2 feature bitmask: keeps existing mirroring/video/audio bits (`0x1E5A7FFFF7`)
+         * and adds:
+         * - bit 40 (`0x100` high): SupportsBufferedAudio (stream type 103, ChaCha20-Poly1305)
+         * - bit 41 (`0x200` high): SupportsPTP (IEEE 1588-2008 multi-room timing)
+         *
+         * Bits 46/47 (HomeKit TLV8 pairing) are intentionally NOT set here because
+         * PairingSession currently speaks the raw Ed25519 pair-setup exchange.
          */
-        private const val AIRPLAY_FEATURES = "0x5A7FFFF7,0x1E"
+        const val AIRPLAY_FEATURES_VALUE = 0x31E5A7FFFF7L
+
+        private val AIRPLAY_FEATURES: String = run {
+            val lo = AIRPLAY_FEATURES_VALUE and 0xFFFFFFFFL
+            val hi = (AIRPLAY_FEATURES_VALUE ushr 32) and 0xFFFFFFFFL
+            "0x${lo.toString(16).uppercase()},0x${hi.toString(16).uppercase()}"
+        }
+
+        /** Little-endian base64 representation of [AIRPLAY_FEATURES_VALUE] without padding. */
+        val AIRPLAY_FEATURES_EX: String = run {
+            val bytes = ByteArray(8)
+            var v = AIRPLAY_FEATURES_VALUE
+            for (i in 0 until 8) {
+                bytes[i] = (v and 0xFFL).toByte()
+                v = v ushr 8
+            }
+            com.phairplay.util.Base64Util.encode(bytes).trimEnd('=')
+        }
 
         /** Pretend to be an Apple TV so macOS uses the screen mirroring protocol. */
         private const val AIRPLAY_MODEL = "AppleTV6,2"

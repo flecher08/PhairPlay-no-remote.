@@ -50,13 +50,16 @@ class MultiRoomGroup {
         val rtpTime: Long,
         val networkTimeNanos: Long,
         val rate: Double,
+        val networkTimeTimelineID: Long? = null,
     ) {
         val playing: Boolean get() = rate != 0.0
     }
 
+    @Volatile
     var peers: List<Peer> = emptyList()
         private set
 
+    @Volatile
     var anchor: Anchor? = null
         private set
 
@@ -77,8 +80,14 @@ class MultiRoomGroup {
         anchor = newAnchor
         Logger.i(
             "Playback anchor: rtp=${newAnchor.rtpTime} netTime=${newAnchor.networkTimeNanos} " +
-                "rate=${newAnchor.rate}" + if (!newAnchor.playing) " (paused)" else "",
+                "rate=${newAnchor.rate}" +
+                (newAnchor.networkTimeTimelineID?.let { " timeline=${it.toString(16)}" } ?: "") +
+                if (!newAnchor.playing) " (paused)" else "",
         )
+    }
+
+    fun clearAnchor() {
+        anchor = null
     }
 
     fun clear() {
@@ -87,16 +96,24 @@ class MultiRoomGroup {
     }
 
     /**
+     * Returns true when the anchor's timeline ID matches the active PTP grandmaster (or when
+     * either side didn't advertise an ID).
+     */
+    fun anchorTimelineMatches(clock: PtpClock): Boolean {
+        val expected = anchor?.networkTimeTimelineID ?: return true
+        val active = clock.grandmasterIdentity ?: return true
+        return expected == active
+    }
+
+    /**
      * The network time at which [rtpTime] should play, or null when there is no usable anchor.
      *
-     * Returns null rather than a guess when paused: an anchor with rate 0 pins a moment that is no
-     * longer advancing, so extrapolating from it yields a deadline further in the past with every
-     * passing second.
+     * Handles 32-bit unsigned RTP timestamp wraparound via signed 32-bit delta.
      */
     fun networkTimeForRtp(rtpTime: Long, sampleRate: Int): Long? {
         val a = anchor ?: return null
         if (!a.playing || sampleRate <= 0) return null
-        val deltaSamples = rtpTime - a.rtpTime
+        val deltaSamples = rtpDelta32(rtpTime, a.rtpTime)
         // Nanoseconds first, then divide: doing it the other way truncates to whole seconds.
         return a.networkTimeNanos + (deltaSamples * 1_000_000_000L) / sampleRate
     }
@@ -165,16 +182,25 @@ class MultiRoomGroup {
             val secs = (dict["networkTimeSecs"] as? Number)?.toLong() ?: return null
             val frac = (dict["networkTimeFrac"] as? Number)?.toLong() ?: 0L
             val rate = (dict["rate"] as? Number)?.toDouble() ?: 1.0
+            val timelineId = when (val t = dict["networkTimeTimelineID"]) {
+                is Number -> t.toLong()
+                is String -> t.toLongOrNull(16) ?: t.toLongOrNull()
+                else -> null
+            }
 
             // frac is a fraction of a second scaled by 2^64. Shifting right by 32 first keeps the
             // multiply inside Long; doing it in one step overflows and yields a garbage nanosecond
             // component that is worse than dropping the fraction entirely.
             val fracNanos = ((frac ushr 32) * 1_000_000_000L) ushr 32
             return Anchor(
-                rtpTime = rtpTime,
+                rtpTime = rtpTime and 0xFFFFFFFFL,
                 networkTimeNanos = secs * 1_000_000_000L + fracNanos,
                 rate = rate,
+                networkTimeTimelineID = timelineId,
             )
         }
+
+        /** Signed 32-bit modular RTP timestamp difference `(a - b)` across 2^32 wraparound. */
+        fun rtpDelta32(a: Long, b: Long): Long = ((a - b) and 0xFFFFFFFFL).toInt().toLong()
     }
 }

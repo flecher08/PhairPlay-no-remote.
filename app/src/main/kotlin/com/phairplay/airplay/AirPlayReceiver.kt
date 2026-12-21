@@ -8,6 +8,7 @@ import com.phairplay.airplay.handshake.BufferedAudioServer
 import com.phairplay.airplay.handshake.EventCipher
 import com.phairplay.airplay.handshake.MediaRemote
 import com.phairplay.airplay.handshake.PlistCodec
+import com.phairplay.airplay.handshake.PtpTransport
 import com.phairplay.airplay.handshake.MirrorStreamServer
 import com.phairplay.service.ProtocolState
 import com.phairplay.util.Logger
@@ -169,6 +170,8 @@ class AirPlayReceiver(
      */
     private fun forgetVolume() { lastVolumeGain = null }
     @Volatile private var bufferedAudioServer: BufferedAudioServer? = null
+    @Volatile private var bufferedControlSocket: DatagramSocket? = null
+    private val ptpTransport = PtpTransport(context)
     @Volatile private var urlVideoPlayer: AirPlayVideoPlayer? = null
 
     // Reverse remote control (TV → sender). Created lazily once a sender advertises DACP-ID.
@@ -258,6 +261,7 @@ class AirPlayReceiver(
                 startTimingHandler()
                 startControlHandler()
                 startAudioUdpReceiver()
+                ptpTransport.start(scope)
                 startMdnsService()
                 startRtspHandler()
             } catch (e: Exception) {
@@ -313,6 +317,7 @@ class AirPlayReceiver(
             rtspHandler?.stop()
             timingHandler?.stop()
             controlHandler?.stop()
+            ptpTransport.stop()
             runCatching { audioSocket?.close() }
             audioSocket = null
             mdnsService?.stop()
@@ -487,8 +492,18 @@ class AirPlayReceiver(
             onMirrorAudioStart = { sampleRate, channels, ct, spf, latency -> startMirrorAudio(sampleRate, channels, ct, spf, latency) },
             onMirrorAudioStop = { stopMirrorAudio() },
             onMirrorVideoStop = { stopMirrorVideo() },
-            onBufferedAudioStart = { startBufferedAudio() },
+            onBufferedAudioStart = { shk, audioFormat, ct, spf ->
+                startBufferedAudio(shk, audioFormat, ct, spf)
+            },
             onBufferedAudioStop = { stopBufferedAudio() },
+            onPtpSetupRequested = { remoteAddr -> startPtpSetupEventChannel(remoteAddr) },
+            onPeersUpdated = { peers -> ptpTransport.setPeers(peers) },
+            onAnchorUpdated = { anchor -> bufferedAudioServer?.onAnchorChanged(anchor) },
+            onBufferedFlush = { fromSeq, untilSeq ->
+                val srv = bufferedAudioServer
+                if (fromSeq == null) srv?.requestImmediateFlush(untilSeq)
+                else srv?.requestDeferredFlush(fromSeq, untilSeq)
+            },
             onVolume = { v ->
                 // 0f is 0 dB, i.e. unity gain — the right software setting when the hardware is
                 // doing the attenuation for us.
@@ -501,6 +516,7 @@ class AirPlayReceiver(
                 // that is the volume "resetting". Hold the last value and apply it on creation.
                 lastVolumeGain = gain
                 audioServer?.setVolume(gain)
+                bufferedAudioServer?.setVolume(gain)
             },
             onNowPlayingMetadata = { title, artist, album, genre, composer, year, durationMs ->
                 val changed = title != npTitle || artist != npArtist || album != npAlbum
@@ -1010,20 +1026,79 @@ class AirPlayReceiver(
         Logger.i("AirPlay URL video stopped")
     }
 
-    /** Starts the AirPlay 2 buffered audio-only stream (type 103, Apple Music → TV); returns its TCP port. */
-    private fun startBufferedAudio(): Int {
+    /** Starts the event TCP socket for an AirPlay 2 initial PTP SETUP (no `ekey` / no `streams`). */
+    private fun startPtpSetupEventChannel(remoteAddress: java.net.InetAddress): Int {
+        ptpTransport.setSenderAddress(remoteAddress)
+        runCatching { eventClientSocket?.close() }
+        runCatching { eventSocket?.close() }
+        val event = ServerSocket(0)
+        eventSocket = event
+        scope.launch(Dispatchers.IO) {
+            try {
+                event.accept().use { s ->
+                    eventClientSocket = s
+                    Logger.i("AP2 PTP event channel connected from ${s.inetAddress.hostAddress}")
+                    drainPlaintextEventChannel(s.getInputStream(), s.getOutputStream())
+                }
+            } catch (_: Exception) {
+                if (eventSocket != null) Logger.d("AP2 PTP event channel closed")
+            } finally {
+                eventClientSocket = null
+            }
+        }
+        onSenderNameChanged("AirPlay")
+        emitState(ProtocolState.CONNECTED)
+        return event.localPort
+    }
+
+    /** Starts the AirPlay 2 buffered audio-only stream (type 103); returns (dataPort, controlPort, audioBufferSize). */
+    private fun startBufferedAudio(
+        sessionKey: ByteArray?,
+        audioFormat: Long?,
+        codecType: Int?,
+        framesPerPacket: Int?,
+    ): Triple<Int, Int, Long> {
         bufferedAudioServer?.stop()
-        val server = BufferedAudioServer().also { bufferedAudioServer = it; it.start(scope) }
+        runCatching { bufferedControlSocket?.close() }
+        val ctrlSock = DatagramSocket(0).also { bufferedControlSocket = it }
+        scope.launch(Dispatchers.IO) {
+            val buf = ByteArray(512)
+            val pkt = DatagramPacket(buf, buf.size)
+            while (bufferedControlSocket === ctrlSock) {
+                try {
+                    pkt.length = buf.size
+                    ctrlSock.receive(pkt)
+                } catch (_: Exception) {
+                    break
+                }
+            }
+        }
+        val group = rtspHandler?.group ?: com.phairplay.airplay.handshake.MultiRoomGroup()
+        val server = BufferedAudioServer(
+            sessionKey = sessionKey,
+            group = group,
+            ptpClock = ptpTransport.clock,
+            onAudioIdle = { idle -> npPaused = idle; emitNowPlaying() },
+        ).also {
+            bufferedAudioServer = it
+            lastVolumeGain?.let { g -> it.setVolume(g) }
+            it.start(scope)
+        }
         audioPlaying = true   // buffered audio (type 103) is always audio-only
         emitNowPlaying()
-        Logger.i("Buffered audio server started: dataPort=${server.dataPort}")
-        return server.dataPort
+        Logger.i(
+            "Buffered audio server started: dataPort=${server.dataPort} controlPort=${ctrlSock.localPort} " +
+                "format=$audioFormat ct=$codecType spf=$framesPerPacket ptpMode=${ptpTransport.mode}"
+        )
+        return Triple(server.dataPort, ctrlSock.localPort, server.bufferSizeBytes)
     }
 
     /** Stops the buffered audio-only stream (type 103 TEARDOWN). */
     private fun stopBufferedAudio() {
         bufferedAudioServer?.stop()
         bufferedAudioServer = null
+        runCatching { bufferedControlSocket?.close() }
+        bufferedControlSocket = null
         audioPlaying = false
         clearNowPlayingMetadata()
         emitNowPlaying()
@@ -1045,6 +1120,9 @@ class AirPlayReceiver(
         forgetVolume()
         bufferedAudioServer?.stop()
         bufferedAudioServer = null
+        runCatching { bufferedControlSocket?.close() }
+        bufferedControlSocket = null
+        rtspHandler?.group?.clear()
         urlVideoPlayer?.release()
         urlVideoPlayer = null
         ntpClient?.stop()
